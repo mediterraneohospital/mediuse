@@ -92,8 +92,9 @@ html[data-theme="dark"] :is(.proposal-metric.accent,.tavi-card.total){background
 html[data-theme="dark"] :is(.proposal-metric.accent span,.proposal-metric.accent small,.tavi-card.total span,.tavi-card.total small){color:#d4e2ec}
 html[data-theme="dark"] :is(.add-btn,.save-btn,.sort-btn.active){background:#356e94;color:#fff;border-color:#5483a3}
 html[data-theme="dark"] .tag{background:#293f54;color:#bedaf0}
-html[data-theme="dark"] .credit-due{color:#a3b4c7}
-html[data-theme="dark"] .credit-due.soon{color:#e9bd78}html[data-theme="dark"] .credit-due.overdue{color:#f19595}
+html[data-theme="dark"] .credit-due.ok{background:#203a38;color:#a7ddcf}
+html[data-theme="dark"] .credit-due.soon{background:#443622;color:#ffda99}
+html[data-theme="dark"] .credit-due.overdue{background:#492d35;color:#ffb6bb}
 html[data-theme="dark"] :is(.alert-bar,.pl-price-box){background:#293749;border-color:#52687e;color:#dce8f4}
 html[data-theme="dark"] .brand-mark{background:white;border-color:#dce4eb}
 @media(max-width:520px){.topbar-actions{gap:8px}.theme-toggle{font-size:11px;padding:6px 8px}.topbar{gap:8px}.topbar-actions .sync-bar{font-size:10px}}
