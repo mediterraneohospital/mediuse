@@ -262,17 +262,17 @@ input[type=date]{color-scheme:light}
 <div hidden class="main-shell">
 <header class="topbar"><span>Mediterraneo <b>/ MediUse</b></span><div class="topbar-actions"><button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">Σκοτεινό θέμα</button><div class="sync-bar" role="status" aria-live="polite"><div class="sync-dot loading" id="sync-dot"></div><span id="sync-label">Σύνδεση...</span></div></div></header>
 <main id="app">
-  <div class="page-heading"><div><p class="eyebrow">ΔΙΑΧΕΙΡΙΣΗ ΕΠΕΜΒΑΣΕΩΝ</p><h1 id="page-title">TAVI</h1><p class="subtitle" id="page-subtitle">Καταγραφή και παρακολούθηση ενεργών επεμβάσεων</p></div><span class="page-badge" id="page-badge">Ενεργές εγγραφές</span></div>
+  <div class="page-heading"><div><p class="eyebrow">ΔΙΑΧΕΙΡΙΣΗ ΕΠΕΜΒΑΣΕΩΝ</p><h1 id="page-title">TAVI</h1><p class="subtitle" id="page-subtitle">Καταγραφή και παρακολούθηση ενεργών επεμβάσεων</p></div><button id="mu-add" class="mu-add" hidden></button><span class="page-badge" id="page-badge">Ενεργές εγγραφές</span></div>
   <div class="alert-bar" id="alert-bar"></div>
   <div id="add-section"></div>
   <div class="toolbar">
-    <input class="search-inp" id="search-inp" aria-label="Αναζήτηση εγγραφών" type="search" placeholder="Αναζήτηση ασθενή, νοσηλεία..." oninput="render()"/>
+    <input class="search-inp" id="search-inp" aria-label="Αναζήτηση εγγραφών" type="search" placeholder="Νοσηλεία, ασθενής, τιμολόγιο…" oninput="state.selected={};render()"/>
     <div id="df-container"></div>
     <input type="hidden" id="filter-from"/>
     <input type="hidden" id="filter-to"/>
     <div class="sort-row">
       <button class="sort-btn active" id="sort-date">Ημερομηνία</button>
-      <button class="sort-btn" id="sort-az">Α–Ω</button>
+      <button class="sort-btn" id="sort-due" hidden>Προθεσμία ↑</button><button class="sort-btn" id="sort-az">Α–Ω</button>
     </div>
   </div>
   <div class="bulk-bar hidden" id="bulk-bar">
@@ -329,11 +329,41 @@ const ICONS={
 function ic(name){return '<span style="display:inline-flex;vertical-align:-2px;margin-right:4px">'+(ICONS[name]||'')+'</span>';}
 function fmtDate(d){if(!d)return '';const[y,m,dd]=d.split('-');return dd+'/'+m+'/'+y;}
 function today(){const n=new Date();return n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());}
-function addMonths(dateStr,months){const d=new Date(dateStr);d.setMonth(d.getMonth()+months);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function addMonths(dateStr,months){
+  const [y,m,d]=dateStr.split('-').map(Number),last=new Date(y,m-1+months+1,0);
+  return last.getFullYear()+'-'+pad(last.getMonth()+1)+'-'+pad(Math.min(d,last.getDate()));
+}
 function daysDiff(dateStr){const d=new Date(dateStr),now=new Date();now.setHours(0,0,0,0);d.setHours(0,0,0,0);return Math.round((d-now)/(1000*60*60*24));}
 
 let state={cat:'tavi',viewDone:false,sort:'date',tavi:[],boston:[],evar:[],clip:[],tavi_done:[],boston_done:[],evar_done:[],clip_done:[],selected:{},editingId:null,taviFilter:null,addPanelOpen:false};
 
+// Unsubmitted form values are session-only. Never put them into the save queue.
+const drafts={};
+function hasDraft(){return !!(drafts.add||drafts.edit);}
+function discardDrafts(){
+  if(hasDraft()&&!confirm('Να απορριφθούν οι μη αποθηκευμένες αλλαγές;'))return false;
+  delete drafts.add;delete drafts.edit;return true;
+}
+function watchDraft(panel,key){
+  const inputs=[...panel.querySelectorAll('input,select')];
+  const snapshot=()=>Object.fromEntries(inputs.map(el=>[el.id,el.value]));
+  const initial=JSON.stringify(snapshot());
+  if(drafts[key])for(const el of inputs)if(Object.hasOwn(drafts[key],el.id))el.value=drafts[key][el.id];
+  const sync=()=>{
+    const values=snapshot();
+    if(JSON.stringify(values)===initial)delete drafts[key];else drafts[key]=values;
+  };
+  panel.addEventListener('input',sync);panel.addEventListener('change',sync);
+}
+function creditFor(v){return v>0?(Math.round(Math.round(v*100)*30/100)/100).toFixed(2):'';}
+function dueFilter(rec){
+  if(!rec.date)return '';
+  const days=daysDiff(addMonths(rec.date,3));
+  return days<0?'late':days<=30?'soon':'';
+}
+function searchKey(value){
+  return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ς/g,'σ').replace(/ν/g,'n').trim();
+}
 function setSyncStatus(s,m){document.getElementById('sync-dot').className='sync-dot '+s;document.getElementById('sync-label').textContent=m;}
 function save(){store.capture(state);}
 async function saveToCloud(){return store.flush();}
@@ -341,8 +371,8 @@ function flushPendingSave(){store.flush();}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')store.flush();});
 window.addEventListener('pagehide',()=>store.flush());
 window.addEventListener('online',()=>store.flush());
-window.addEventListener('beforeunload',e=>{if(store.ready&&(store.request||store.build().length)){e.preventDefault();e.returnValue='';}});
-function applyRemote(data){state={...state,...data,selected:{},editingId:null,addPanelOpen:false};render();}
+window.addEventListener('beforeunload',e=>{if(hasDraft()||(store.ready&&(store.request||store.build().length))){e.preventDefault();e.returnValue='';}});
+function applyRemote(data){delete drafts.edit;delete drafts.add;state={...state,...data,selected:{},editingId:null,addPanelOpen:false};render();}
 async function loadFromCloud(){applyRemote(await store.load());}
 const CATS={
   tavi:{label:'TAVI',hasAmount:false,fields:[
@@ -390,15 +420,11 @@ function getKey(){return state.viewDone?state.cat+'_done':state.cat;}
 function getRecords(){return state[getKey()]||[];}
 
 function getFiltered(){
-  let recs=getRecords();
-  const q=(document.getElementById('search-inp')||{}).value||'';
-  if(q.trim()) recs=recs.filter(r=>(r.patient||'').toLowerCase().includes(q.toLowerCase())||(r.nosileia||'').toLowerCase().includes(q.toLowerCase())||(r.therapy||'').toLowerCase().includes(q.toLowerCase())||(r.valve||'').toLowerCase().includes(q.toLowerCase()));
-  const from=(document.getElementById('filter-from')||{}).value||'';
-  const to=(document.getElementById('filter-to')||{}).value||'';
-  if(from) recs=recs.filter(r=>r.date&&r.date>=from);
-  if(to) recs=recs.filter(r=>r.date&&r.date<=to);
+  let recs=getSearchDateFiltered();
+  if(state.cat==='boston'&&!state.viewDone&&state.due)recs=recs.filter(r=>dueFilter(r)===state.due);
   if(state.cat==='tavi'&&state.taviFilter) recs=recs.filter(r=>(r.company||'Άλλο')===state.taviFilter);
-  if(state.sort==='date') recs=[...recs].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  if(state.sort==='due'&&state.cat==='boston'&&!state.viewDone)recs=[...recs].sort((a,b)=>(a.date?addMonths(a.date,3):'9999').localeCompare(b.date?addMonths(b.date,3):'9999'));
+  else if(state.sort==='date') recs=[...recs].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   else if(state.sort==='date_asc') recs=[...recs].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   else recs=[...recs].sort((a,b)=>(a.patient||'').localeCompare(b.patient||''));
   return recs;
@@ -407,7 +433,8 @@ function getFiltered(){
 function getSearchDateFiltered(){
   let recs=getRecords();
   const q=(document.getElementById('search-inp')||{}).value||'';
-  if(q.trim()) recs=recs.filter(r=>(r.patient||'').toLowerCase().includes(q.toLowerCase())||(r.nosileia||'').toLowerCase().includes(q.toLowerCase())||(r.therapy||'').toLowerCase().includes(q.toLowerCase())||(r.valve||'').toLowerCase().includes(q.toLowerCase()));
+  const term=searchKey(q);
+  if(term)recs=recs.filter(r=>[r.patient,r.nosileia,r.therapy,r.valve,r.invoice_no,r.company,r.clip_type].some(v=>searchKey(v).includes(term)));
   const from=(document.getElementById('filter-from')||{}).value||'';
   const to=(document.getElementById('filter-to')||{}).value||'';
   if(from) recs=recs.filter(r=>r.date&&r.date>=from);
@@ -415,20 +442,25 @@ function getSearchDateFiltered(){
   return recs;
 }
 
-function getSelected(){return Object.keys(state.selected).filter(id=>state.selected[id]);}
+function getSelected(){return getFiltered().filter(r=>state.selected[r.id]).map(r=>String(r.id));}
 
 function toggleSelectAll(checked){
   const recs=getFiltered();
   if(checked){recs.forEach(r=>{state.selected[r.id]=true;});}
   else{state.selected={};} 
-  renderStats();renderBulkBar();renderRecords();
+  renderStats();renderBulkBar();renderRecords();updateSelectAllCb();
 }
 
 function clearSelection(){state.selected={};render();}
 
 function markSelectedDone(){
   const ids=getSelected();if(!ids.length)return;
-  if(!confirm('Μεταφορά '+ids.length+' εγγραφών στα Ολοκληρωμένα;'))return;
+  if(state.viewDone)return;
+  if(drafts.edit){alert('Αποθήκευσε ή ακύρωσε πρώτα την επεξεργασία.');return;}
+  const rows=getFiltered().filter(r=>state.selected[r.id]);
+  const summary=rows.map(r=>r.nosileia||r.patient||'—').slice(0,8).join(', ')+(ids.length>8?' …':'');
+  if(!confirm('Μεταφορά στα Ολοκληρωμένα;\n'+ids.length+' '+(ids.length===1?'εγγραφή':'εγγραφές')+' · '+summary+'\n'+document.getElementById('bulk-subtotal').textContent))return;
+  state.editingId=null;
   const src=state[state.cat]||[];
   const dst=state[state.cat+'_done']||[];
   ids.forEach(id=>{
@@ -439,6 +471,15 @@ function markSelectedDone(){
   state.selected={};save();render();
 }
 
+function switchCategory(cat,done){
+  if(!discardDrafts())return;
+  if(state.sort==='due')state.sort='date';
+  state.cat=cat;state.viewDone=done;state.due=null;state.taviFilter=null;
+  state.editingId=null;state.addPanelOpen=false;state.selected={};
+  document.getElementById('search-inp').value='';
+  render();
+}
+document.addEventListener('click',()=>document.querySelector('.done-dropdown-menu.open')?.classList.remove('open'));
 function renderCatTabs(){
   const el=document.getElementById('cat-tabs');el.innerHTML='';
   const mainTabs=[
@@ -453,9 +494,14 @@ function renderCatTabs(){
     const b=document.createElement('button');
     const active=state.cat===t.cat&&!state.viewDone;
     b.className='cat-tab '+t.cat+(active?' active':'');
-    b.textContent=t.label;
+    b.innerHTML=ic(({tavi:'heart',boston:'bolt',clip:'stethoscope',evar:'hospital',warehouse:'document',pricelist:'euro'})[t.cat]);
+    b.append(t.label);
+    if(t.cat==='boston'){
+      const count=state.boston.filter(r=>dueFilter(r)==='late').length;
+      if(count){const badge=document.createElement('span');badge.className='mu-count';badge.textContent=count;badge.title='Ληξιπρόθεσμα πιστωτικά';b.append(badge);}
+    }
     b.setAttribute('aria-current',active?'page':'false');
-    b.onclick=()=>{state.cat=t.cat;state.viewDone=false;state.editingId=null;state.selected={};state.taviFilter=null;document.getElementById('search-inp').value='';render();};
+    b.onclick=()=>switchCategory(t.cat,false);
     el.appendChild(b);
   });
 
@@ -475,11 +521,11 @@ function renderCatTabs(){
   doneTabs.forEach(t=>{
     const item=document.createElement('button');item.className='done-menu-item'+(state.viewDone&&state.cat===t.cat?' active':'');
     item.textContent=t.label;
-    item.onclick=(e)=>{e.stopPropagation();state.cat=t.cat;state.viewDone=true;state.editingId=null;state.selected={};document.getElementById('search-inp').value='';menu.classList.remove('open');render();};
+    item.onclick=e=>{e.stopPropagation();switchCategory(t.cat,true);};
     menu.appendChild(item);
   });
   btn.onclick=(e)=>{e.stopPropagation();menu.classList.toggle('open');};
-  document.addEventListener('click',()=>menu.classList.remove('open'),{once:false});
+
   wrap.appendChild(btn);wrap.appendChild(menu);
   el.appendChild(wrap);
 }
@@ -492,12 +538,17 @@ function renderAddSection(){
   const panel=document.createElement('div');panel.className='add-panel';
   panel.style.cursor='pointer';
   panel.title=state.addPanelOpen?'Κλικ για κλείσιμο':'Κλικ για νέα εγγραφή';
-  panel.onclick=()=>{state.addPanelOpen=!state.addPanelOpen;renderAddSection();};
+  panel.onclick=()=>{
+    if(state.addPanelOpen&&drafts.add&&!confirm('Να απορριφθεί η νέα καταχώριση;'))return;
+    delete drafts.add;store.revision++;state.addPanelOpen=!state.addPanelOpen;renderAddSection();
+    document.getElementById('mu-add').textContent=state.addPanelOpen?'Κλείσιμο φόρμας':'+ Νέα εγγραφή';
+  };
   const h3=document.createElement('h3');
   h3.style.cssText='display:flex;align-items:center;gap:6px;user-select:none';
   h3.innerHTML='<span style="display:inline-block;width:14px;text-align:center;color:#285776;font-weight:800">'+(state.addPanelOpen?'−':'+')+'</span>Νέα Εγγραφή — '+cat.label;
   h3.tabIndex=0;h3.setAttribute('role','button');h3.setAttribute('aria-expanded',String(state.addPanelOpen));h3.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();panel.click();}};
   panel.appendChild(h3);
+  panel.classList.toggle('mu-open',state.addPanelOpen);
   if(state.addPanelOpen){
   const body=document.createElement('div');body.onclick=e=>e.stopPropagation();
   const grid=document.createElement('div');grid.className='form-grid';
@@ -522,7 +573,7 @@ function renderAddSection(){
       inp.oninput=()=>{
         const v=parseFloat(inp.value)||0;
         const cEl=document.getElementById('new_credit');
-        if(cEl) cEl.value=v>0?(v*0.3).toFixed(2):'';
+        if(cEl)cEl.value=creditFor(v);
       };
     }
 
@@ -532,9 +583,9 @@ function renderAddSection(){
   const actions=document.createElement('div');actions.className='form-actions';
   const addBtn=document.createElement('button');addBtn.className='add-btn';addBtn.textContent='+ Προσθήκη';addBtn.onclick=addRecord;
   const clrBtn=document.createElement('button');clrBtn.className='clear-btn';clrBtn.textContent='✕ Καθαρισμός';
-  clrBtn.onclick=()=>{cat.fields.forEach(f=>{const el=document.getElementById('new_'+f.id);if(el)el.value=f.id==='date'?today():'';});};
+  clrBtn.onclick=()=>{if(drafts.add&&!confirm("Να καθαριστούν τα πεδία;"))return;delete drafts.add;cat.fields.forEach(f=>{const el=document.getElementById('new_'+f.id);if(el)el.value=f.id==='date'?today():'';});};
   actions.appendChild(addBtn);actions.appendChild(clrBtn);body.appendChild(actions);
-  panel.appendChild(body);
+  panel.appendChild(body);watchDraft(body,"add");
   }
   sec.appendChild(panel);
 }
@@ -547,8 +598,10 @@ function addRecord(){
     if(f.required&&!rec[f.id]){valid=false;el.style.borderColor='#e74c3c';setTimeout(()=>el.style.borderColor='',2000);}
   });
   if(!valid) return;
+  if(state.cat==='boston')rec.credit=creditFor(rec.amount);
+  delete drafts.add;
   if(!state[state.cat]) state[state.cat]=[];
-  state[state.cat].unshift(rec);
+  state[state.cat].unshift(rec);state.selected={};
   cat.fields.forEach(f=>{const el=document.getElementById('new_'+f.id);if(el)el.value=f.id==='date'?today():'';});
   save();render();
 }
@@ -560,7 +613,13 @@ function renderAlertBar(){
     bar.className='metrics-summary';bar.innerHTML='';
     const grid=document.createElement('div');grid.className='proposal-metrics';
     cards.forEach(([style,title,value,detail])=>{
-      const card=document.createElement('div');card.className='proposal-metric '+style;
+      const filterable=state.cat==='boston'&&!state.viewDone;
+      const card=document.createElement(filterable?'button':'div');card.className='proposal-metric '+style;
+      if(filterable){
+        const filter=style==='accent'?null:style==='amber'?'soon':'late';
+        card.type='button';card.setAttribute('aria-pressed',String((state.due||null)===filter));
+        card.onclick=()=>{state.due=state.due===filter?null:filter;state.selected={};render();};
+      }
       [['span',title],['strong',value],['small',detail]].forEach(([tag,text])=>{const el=document.createElement(tag);el.textContent=text;card.appendChild(el);});grid.appendChild(card);
     });bar.appendChild(grid);const label=document.createElement('p');label.className='proposal-caption';label.textContent=caption;bar.appendChild(label);
   };
@@ -574,7 +633,7 @@ function renderAlertBar(){
       const button=document.createElement('button');button.type='button';button.className='tavi-card'+(company?'':' total')+((company?state.taviFilter===company:!state.taviFilter)?' active':'');
       button.style.setProperty('--company-color',palette[company]||'#758398');
       button.setAttribute('aria-pressed',String(company?state.taviFilter===company:!state.taviFilter));
-      [['span',company||'Σύνολο εμφυτεύσεων'],['strong',String(count)],['small',company?'εμφυτεύσεις':'Όλες οι εταιρείες']].forEach(([tag,text])=>{const el=document.createElement(tag);el.textContent=text;button.appendChild(el);});
+      [['span',company||'Σύνολο εμφυτεύσεων'],['strong',String(count)],['small',company?(count===1?'εμφύτευση':'εμφυτεύσεις'):'Όλες οι εταιρείες']].forEach(([tag,text])=>{const el=document.createElement(tag);el.textContent=text;button.appendChild(el);});
       button.onclick=()=>setTaviCompany(company);grid.appendChild(button);
       if(company)MediUseAgreements.attach(button,company);
     };
@@ -585,17 +644,20 @@ function renderAlertBar(){
     bar.appendChild(grid);return;
   }
   if(state.cat==='boston'&&!state.viewDone){
-    const rows=state.boston||[];
+    const rows=getSearchDateFiltered();
     const sum=rs=>rs.reduce((n,r)=>n+(parseFloat(r.credit)||0),0);
     const late=rows.filter(r=>r.date&&daysDiff(addMonths(r.date,3))<0);
     const soon=rows.filter(r=>r.date&&daysDiff(addMonths(r.date,3))>=0&&daysDiff(addMonths(r.date,3))<=30);
-    show([['accent','Πιστωτικά προς ανάκτηση',money(sum(rows)),rows.length+' ενεργές επεμβάσεις'],['amber','Λήγουν σε 30 ημέρες',String(soon.length),'Πιστωτικό '+money(sum(soon))],[late.length?'red':'green','Ληξιπρόθεσμα',String(late.length),late.length?'Πιστωτικό '+money(sum(late)):'Καμία εκκρεμότητα εκτός προθεσμίας']],'Boston ΗΦΕ · Πιστωτικό 30% · Προθεσμία 3 μήνες');return;
+    show([['accent','Προς ανάκτηση',money(sum(rows)),rows.length+' ενεργές εγγραφές'],
+      ['amber','Λήγουν σε 30 ημέρες',money(sum(soon)),'Εγγραφές: '+soon.length],
+      ['red','Ληξιπρόθεσμα',money(sum(late)),'Εγγραφές: '+late.length]],
+      'Πιστωτικό 30% · Προθεσμία 3 μήνες'+(state.due?' · Φίλτρο: '+(state.due==='late'?'Ληξιπρόθεσμα':'Λήγουν σε 30 ημέρες'):''));return;
   }
   if(state.cat==='evar'){
     const total=(state.evar||[]).concat(state.evar_done||[]).filter(r=>r.date&&r.date>='2026-05-01'&&r.date<='2027-04-30').reduce((n,r)=>n+(parseFloat(r.amount)||0),0);
     const tiers=[{max:96000,rate:20},{max:144000,rate:25},{max:Infinity,rate:30}];
     const index=tiers.findIndex(t=>total<=t.max),tier=tiers[index],next=tiers[index+1];
-    show([['accent','Όγκος σύμβασης',money(total),'Ενεργές και ολοκληρωμένες επεμβάσεις'],['green','Τρέχουσα έκπτωση',tier.rate+'%','Εκτιμώμενη έκπτωση '+money(total*tier.rate/100)],[next?'amber':'green',next?'Έως την επόμενη κλίμακα':'Ανώτατη κλίμακα',next?money(tier.max-total):'30%',next?'Επόμενη έκπτωση '+next.rate+'%':'Έχει επιτευχθεί η ανώτατη έκπτωση']],'Medtronic EVAR-TEVAR · Σύμβαση 01/05/2026 – 30/04/2027');return;
+    show([['accent','Όγκος σύμβασης',money(total),'Ενεργές και ολοκληρωμένες επεμβάσεις'],['green','Τρέχουσα έκπτωση',tier.rate+'%','Εκτιμώμενη έκπτωση '+money(total*tier.rate/100)],[next?'amber':'green',next?'Έως την επόμενη κλίμακα':'Ανώτατη κλίμακα',next?money((tier.max*100+1-Math.round(total*100))/100):'30%',next?'Επόμενη έκπτωση '+next.rate+'%':'Έχει επιτευχθεί η ανώτατη έκπτωση']],'Medtronic EVAR-TEVAR · Σύμβαση 01/05/2026 – 30/04/2027');return;
   }
   if(state.cat==='clip'&&!state.viewDone){
     const total=(state.clip||[]).length;
@@ -604,11 +666,11 @@ function renderAlertBar(){
   }
   renderLegacyAlerts();
 }
-function setTaviCompany(company){state.taviFilter=state.taviFilter===company?null:company;state.selected={};state.editingId=null;render();}
+function setTaviCompany(company){state.taviFilter=state.taviFilter===company?null:company;state.selected={};render();}
 function deleteRecord(rec){
   if(!confirm('Διαγραφή "'+rec.patient+'"?'))return;
   const key=getKey();const i=state[key].findIndex(r=>r.id===rec.id);
-  if(i<0)return;state[key].splice(i,1);delete state.selected[rec.id];state.editingId=null;save();render();
+  if(i<0)return;delete drafts.edit;state[key].splice(i,1);delete state.selected[rec.id];state.editingId=null;save();render();
 }
 
 function renderLegacyAlerts(){
@@ -663,7 +725,7 @@ function renderLegacyAlerts(){
 function renderStats(){
   const recs=getFiltered();const sel=getSelected();
   const el=document.getElementById('stats');
-  html_total=recs.length!==getRecords().length?`<div class="stat">Σύνολο: <span>${recs.length}</span> <span style="color:#555">(από ${getRecords().length})</span></div>`:`<div class="stat">Σύνολο: <span>${recs.length}</span></div>`;
+  const html_total=recs.length!==getRecords().length?`<div class="stat">Σύνολο: <span>${recs.length}</span> <span style="color:#555">(από ${getRecords().length})</span></div>`:`<div class="stat">Σύνολο: <span>${recs.length}</span></div>`;
   let html=html_total;
   const cat=CATS[state.cat];
   if(cat.hasAmount){
@@ -686,7 +748,7 @@ function renderBulkBar(){
   bar.className='bulk-bar';
   document.getElementById('bulk-info').textContent='Επιλεγμένα: '+sel.length;
   const cat=CATS[state.cat];
-  const selRecs=getRecords().filter(r=>state.selected[r.id]);
+  const selRecs=getFiltered().filter(r=>state.selected[r.id]);
   let sub='';
   if(cat.hasAmount){
     const t=selRecs.reduce((s,r)=>s+parseFloat(r.amount||0),0);
@@ -694,12 +756,16 @@ function renderBulkBar(){
     if(cat.hasCredit){const c=selRecs.reduce((s,r)=>s+parseFloat(r.credit||0),0);sub+=' | Πιστωτικό: '+c.toLocaleString('el-GR',{minimumFractionDigits:2})+'€';}
   }
   document.getElementById('bulk-subtotal').textContent=sub;
+  document.querySelector('.bulk-done-btn').textContent='Ολοκλήρωση '+sel.length+(sel.length===1?' εγγραφής':' εγγραφών');
 }
 
 function renderSort(){
   const cb=document.getElementById('select-all-cb');
   const cblbl=cb?cb.nextElementSibling:null;
   if(cb){cb.style.display=state.viewDone?'none':'';if(cblbl)cblbl.style.display=state.viewDone?'none':'';}
+  const due=document.getElementById('sort-due');
+  due.hidden=state.cat!=='boston'||state.viewDone;due.classList.toggle('active',state.sort==='due');
+  due.onclick=()=>{state.sort='due';render();};
   const sd=document.getElementById('sort-date');
   const sa=document.getElementById('sort-az');
   sd.classList.toggle('active',state.sort==='date'||state.sort==='date_asc');
@@ -727,10 +793,12 @@ function makeEditPanel(rec){
     if(f.type==='select'){
       inp=document.createElement('select');inp.className='sel';
       f.options.forEach(o=>{const opt=document.createElement('option');opt.value=o;opt.textContent=o;if(rec[f.id]===o)opt.selected=true;inp.appendChild(opt);});
+      const original=String(rec[f.id]??'');
+      if(![...inp.options].some(o=>o.value===original))inp.add(new Option(original||'—',original,true,true));
     } else {
       inp=document.createElement('input');inp.className='inp';
       if(f.type==='date') inp.className+=' inp-date';
-      inp.type=f.type||'text';inp.value=rec[f.id]||'';
+      inp.type=f.type||'text';inp.value=rec[f.id]??'';if(f.readonly)inp.readOnly=true;
       if(f.placeholder) inp.placeholder=f.placeholder;
     }
     inp.id='edit_'+f.id+'_'+rec.id;
@@ -738,7 +806,7 @@ function makeEditPanel(rec){
       inp.oninput=()=>{
         const v=parseFloat(inp.value)||0;
         const cEl=document.getElementById('edit_credit_'+rec.id);
-        if(cEl) cEl.value=v>0?(v*0.3).toFixed(2):'';
+        if(cEl)cEl.value=creditFor(v);
       };
     }
 
@@ -749,12 +817,20 @@ function makeEditPanel(rec){
   const saveBtn=document.createElement('button');saveBtn.className='save-btn';saveBtn.textContent='Αποθήκευση';
   saveBtn.onclick=()=>{
     const key=getKey();const all=state[key];const idx=all.findIndex(r=>r.id===rec.id);if(idx===-1)return;
-    cat.fields.forEach(f=>{const el=document.getElementById('edit_'+f.id+'_'+rec.id);if(el)all[idx][f.id]=el.value.trim();});
+    const updated={...all[idx]};
+    for(const f of cat.fields){
+      const el=document.getElementById('edit_'+f.id+'_'+rec.id);
+      if(!el||f.readonly)continue;
+      if(f.required&&!el.value.trim()){el.focus();alert('Απαραίτητο πεδίο: '+f.label);return;}
+      if(String(updated[f.id]??'')!==el.value.trim())updated[f.id]=el.value.trim();
+    }
+    if(state.cat==='boston'&&String(rec.amount??'')!==String(updated.amount??''))updated.credit=creditFor(updated.amount);
+    all[idx]=updated;delete drafts.edit;state.selected={};
     state.editingId=null;save();render();
   };
   const canBtn=document.createElement('button');canBtn.className='cancel-btn';canBtn.textContent='Ακύρωση';
-  canBtn.onclick=()=>{state.editingId=null;render();};
-  actions.appendChild(saveBtn);actions.appendChild(canBtn);const del=document.createElement('button');del.className='delete-btn';del.textContent='Διαγραφή';del.onclick=()=>deleteRecord(rec);actions.appendChild(del);panel.appendChild(actions);
+  canBtn.onclick=()=>{delete drafts.edit;state.editingId=null;render();};
+  actions.appendChild(saveBtn);actions.appendChild(canBtn);const del=document.createElement('button');del.className='delete-btn';del.textContent='Διαγραφή';del.onclick=()=>deleteRecord(rec);actions.appendChild(del);panel.appendChild(actions);watchDraft(panel,'edit');
   return panel;
 }
 
@@ -769,7 +845,7 @@ function renderRecords(){
     // Checkbox
     const cb=document.createElement('input');cb.type='checkbox';cb.className='record-cb';
     cb.checked=!!state.selected[rec.id];cb.setAttribute('aria-label','Επιλογή '+(rec.patient||'εγγραφής'));
-    cb.onchange=()=>{if(cb.checked)state.selected[rec.id]=true;else delete state.selected[rec.id];renderStats();renderBulkBar();};
+    cb.onchange=()=>{if(cb.checked)state.selected[rec.id]=true;else delete state.selected[rec.id];item.classList.toggle("selected",cb.checked);renderStats();renderBulkBar();updateSelectAllCb();};
     if(state.viewDone) cb.style.display='none';
 
     const main=document.createElement('div');main.className='record-main';
@@ -777,7 +853,7 @@ function renderRecords(){
     const patEl=document.createElement('div');patEl.className='record-patient';patEl.textContent=rec.patient||'—';main.appendChild(patEl);
 
     const tags=document.createElement('div');tags.className='record-tags';
-    if(rec.nosileia){const t=document.createElement('span');t.className='tag blue';t.textContent=rec.nosileia;tags.appendChild(t);}
+    if(rec.nosileia){const t=document.createElement('span');t.className='tag blue mu-id';t.textContent=rec.nosileia;tags.appendChild(t);}
 
     if(state.cat==='tavi'){
       if(rec.valve){const t=document.createElement('span');t.className='tag purple';t.textContent=rec.valve;tags.appendChild(t);}
@@ -818,6 +894,9 @@ function renderRecords(){
       if(rec.invoice_no){const t=document.createElement('span');t.className='tag green';t.textContent=rec.invoice_no;tags.appendChild(t);}
       if(rec.amount){const t=document.createElement('span');t.className='tag blue amount';t.textContent=parseFloat(rec.amount).toLocaleString('el-GR',{minimumFractionDigits:2})+'€';tags.appendChild(t);}
     }
+    if(state.cat==='tavi'&&!rec.invoice_no){
+      const missing=document.createElement('span');missing.className='tag yellow';missing.textContent='Χωρίς τιμολόγιο';tags.append(missing);
+    }
     main.appendChild(tags);
     const moneyTags=tags.querySelectorAll('.amount,.credit');
     if(moneyTags.length){
@@ -828,7 +907,16 @@ function renderRecords(){
         line.appendChild(label);line.appendChild(tag);financial.appendChild(line);
       });
       const due=main.querySelector('.credit-due');
-      if(due){due.textContent=due.textContent.replace('Πιστωτικό έως','Έως').replace(/\s*\(\d+ ημ\.\)/,'');financial.appendChild(due);}
+      if(due){
+        const date=addMonths(rec.date,3),days=daysDiff(date);
+        due.textContent=(days<0?'Έληξε ':'Έως ')+fmtDate(date);
+        if(days<=30){
+          const when=document.createElement('small');
+          when.textContent=days===0?'Σήμερα':(days<0?'Καθυστέρηση ':'Απομένουν ')+Math.abs(days)+' ημ.';
+          due.append(when);
+        }
+        financial.appendChild(due);
+      }
       main.appendChild(financial);
     }
 
@@ -843,6 +931,7 @@ function renderRecords(){
       restoreBtn.style.cssText='background:#edf2f8;border-color:#eaf1f6;color:#356b91';
       restoreBtn.onclick=(e)=>{
         e.stopPropagation();
+        if(drafts.edit){alert('Αποθήκευσε ή ακύρωσε πρώτα την επεξεργασία.');return;}
         const doneKey=state.cat+'_done';
         const activeKey=state.cat;
         const all=state[doneKey];
@@ -862,7 +951,9 @@ function renderRecords(){
     item.style.cursor='pointer';
     item.title='Κλικ για επεξεργασία';
     main.tabIndex=0;main.setAttribute('role','button');main.setAttribute('aria-label','Επεξεργασία '+(rec.patient||'εγγραφής'));main.onkeydown=e=>{if(e.target===main&&(e.key==='Enter'||e.key===' ')){e.preventDefault();item.click();}};
-    item.onclick=()=>{state.editingId=state.editingId===rec.id?null:rec.id;render();};
+    item.onclick=()=>{if(drafts.edit&&!confirm('Να απορριφθούν οι μη αποθηκευμένες αλλαγές;'))return;delete drafts.edit;store.revision++;state.editingId=state.editingId===rec.id?null:rec.id;render();};
+    if(!state.viewDone){actions.innerHTML=ICONS.edit;actions.setAttribute('aria-hidden','true');}
+    item.classList.toggle('mu-editing',state.editingId===rec.id);
     top.appendChild(cb);top.appendChild(main);top.appendChild(actions);
     item.appendChild(top);
     if(state.editingId===rec.id) item.appendChild(makeEditPanel(rec));
@@ -883,6 +974,13 @@ function updateSelectAllCb(){
 const addSectionEl=document.getElementById('add-section');
 
 function render(){
+  cancelPriceRequest();
+  const appEl=document.getElementById('app');
+  appEl.dataset.section=state.cat;
+  appEl.classList.toggle('mu-done',state.viewDone);
+  document.getElementById('mu-add').hidden=!CATS[state.cat]||state.viewDone;
+  document.getElementById('mu-add').textContent=state.addPanelOpen?'Κλείσιμο φόρμας':'+ Νέα εγγραφή';
+  document.getElementById('mu-add').onclick=()=>document.querySelector('.add-panel')?.click();
   document.getElementById('alert-bar').hidden=state.cat==='warehouse';
   document.getElementById('records').classList.toggle('wh-list',state.cat==='warehouse');
   document.querySelector('.eyebrow').textContent=state.cat==='warehouse'?'ΚΑΤΑΛΟΓΟΣ ΕΙΔΩΝ':'ΔΙΑΧΕΙΡΙΣΗ ΕΠΕΜΒΑΣΕΩΝ';
@@ -919,28 +1017,41 @@ let plCache=[];
 const CAT_LABELS={pacemaker:'Βηματοδότης',icd:'Απινιδωτής',ablation:'Ablation',lead:'Ηλεκτρόδιο/Υλικό',other:'Άλλο'};
 const CAT_COLORS={pacemaker:'#356b91',icd:'#ac5454',ablation:'#8055a5',lead:'#198477',other:'#758398'};
 
+let priceRequest=0,priceTimer;
+function cancelPriceRequest(){priceRequest++;clearTimeout(priceTimer);}
+function priceMessage(text){
+  const msg=document.createElement('div');msg.className='pl-empty';msg.textContent=text;
+  document.getElementById('records').replaceChildren(msg);
+}
+function schedulePrice(q,wait){
+  cancelPriceRequest();plState.query=q;
+  if(!q.trim()){plCache=[];renderPlResults([]);return;}
+  priceMessage('Αναζήτηση…');priceTimer=setTimeout(()=>plFetch(q),wait);
+}
 async function plFetch(q){
-  q=q.trim();
-  if(!q){plCache=[];renderPlResults([]);return;}
+  const id=++priceRequest;
+  const current=()=>id===priceRequest&&state.cat==='pricelist'&&store.ready;
+  if(!current())return;
+  q=q.trim();plCache=[];
+  if(!q){renderPlResults([]);return;}
+  priceMessage('Αναζήτηση…');
   try{
-    const enc=encodeURIComponent(q.toUpperCase());
-    // search by ref_code (ilike) OR description (ilike)
     const url=SUPA_URL+'/rest/v1/offers?or=(ref_code.ilike.*'+encodeURIComponent(q)+'*,description.ilike.*'+encodeURIComponent(q)+'*)&limit=30&select=*';
     const r=await fetch(url,{headers:await authHeaders()});
     let data=await r.json();
-    // apply filters
-    if(plState.supplier!=='all') data=data.filter(d=>d.supplier===plState.supplier);
-    if(plState.category!=='all') data=data.filter(d=>d.category===plState.category);
-    plCache=data;
-    if(state.cat==='pricelist')renderPlResults(data);
-  }catch(e){console.error(e);}
+    if(!current())return;
+    if(!r.ok||!Array.isArray(data))throw Error('offers');
+    if(plState.supplier!=='all')data=data.filter(d=>d.supplier===plState.supplier);
+    if(plState.category!=='all')data=data.filter(d=>d.category===plState.category);
+    plCache=data;renderPlResults(data);
+  }catch(e){if(current())priceMessage('Η αναζήτηση απέτυχε. Πάτησε Enter για επανάληψη.');}
 }
 
 async function plFetchBundles(offerId){
   try{
     const r=await fetch(SUPA_URL+'/rest/v1/offer_bundles?offer_id=eq.'+offerId+'&order=sort_order',{headers:await authHeaders()});
-    return await r.json();
-  }catch(e){return [];}
+    return r.ok?await r.json():null;
+  }catch(e){return null;}
 }
 
 function fmtPrice(v){
@@ -956,7 +1067,7 @@ function renderPlResults(data){
   list.innerHTML='';
   if(!data.length){
     const q=(document.getElementById('pl-search-inp')||{}).value||'';
-    list.innerHTML='<div class="pl-empty">'+(q?'Δεν βρέθηκαν αποτελέσματα για «'+q+'»':'Πληκτρολόγησε REF code ή περιγραφή για αναζήτηση.')+'</div>';
+    priceMessage(q?'Δεν βρέθηκαν αποτελέσματα για «'+q+'»':'Πληκτρολόγησε REF code ή περιγραφή για αναζήτηση.');
     return;
   }
   data.forEach(item=>{
@@ -1054,7 +1165,9 @@ function renderPlResults(data){
       const bundleWrap=document.createElement('div');
       div.appendChild(bundleWrap);
       plFetchBundles(item.id).then(bundles=>{
-        if(!bundles.length) return;
+        if(!bundleWrap.isConnected)return;
+        if(!Array.isArray(bundles)){bundleWrap.textContent='Δεν φορτώθηκε η ανάλυση πακέτου. Δοκίμασε ξανά.';return;}
+        if(!bundles.length)return;
         const bDiv=document.createElement('div');bDiv.className='pl-bundle';
 
         let bundleName='Πακέτο Αρχικής Εμφύτευσης';
@@ -1178,9 +1291,8 @@ function renderPricelist(){
   const srow=document.createElement('div');srow.className='pl-search-wrap';
   const sinp=document.createElement('input');sinp.className='pl-search-inp';sinp.id='pl-search-inp';
   sinp.setAttribute('aria-label','Αναζήτηση τιμοκαταλόγων');sinp.type='search';sinp.placeholder='REF code ή περιγραφή...';sinp.autocomplete='off';
-  let searchTimer;
-  sinp.oninput=()=>{clearTimeout(searchTimer);plState.query=sinp.value;searchTimer=setTimeout(()=>plFetch(sinp.value),300);};
-  sinp.onkeydown=(e)=>{if(e.key==='Enter'){clearTimeout(searchTimer);plState.query=sinp.value;plFetch(sinp.value);}};
+  sinp.oninput=()=>schedulePrice(sinp.value,300);
+  sinp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();schedulePrice(sinp.value,0);}};
   srow.appendChild(sinp);
   wrap.appendChild(srow);
 
@@ -1190,7 +1302,7 @@ function renderPricelist(){
   if(plState.query){
     sinp.value=plState.query;
     list.innerHTML='<div class="pl-empty">Φόρτωση...</div>';
-    setTimeout(()=>plFetch(plState.query),50);
+    schedulePrice(plState.query,50);
   } else {
     list.innerHTML='<div class="pl-empty">Πληκτρολόγησε REF code ή περιγραφή για αναζήτηση.</div>';
     setTimeout(()=>sinp.focus(),50);
@@ -1238,6 +1350,7 @@ function dfLabel(){
 }
 
 function dfApply(){
+  state.selected={};
   const {from,to}=dfGetRange();
   document.getElementById('filter-from').value=from;
   document.getElementById('filter-to').value=to;
@@ -1350,8 +1463,9 @@ document.addEventListener('paste', function(e){
 </script>
 <script src="warehouse.js?v=20261009-import"></script>
 <link rel="stylesheet" href="tavi-agreements.css?v=20261013">
+<link rel="stylesheet" href="workspace.css?v=20261219-r1">
 <script src="tavi-agreements.js?v=20261013-close"></script>
-<script src="secure-ui.js?v=20261009-warehouse"></script>
+<script src="secure-ui.js?v=20261219-r1"></script>
 </body>
 </html>
 

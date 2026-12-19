@@ -1,0 +1,136 @@
+/* Compact procedure workspace. Data grids keep their existing controls and focus order. */
+:root{--mu-line:#d8e3ef;--mu-blue:#245ab5;--mu-soft:#edf4ff;--mu-ink:#172e4a;--mu-sub:#506782;--mu-green:#08735e;--mu-paper:white;--mu-bg:#f2f6fb;--mu-red:#ac303e;--mu-gold:#915109}
+html[data-theme=dark]{--mu-line:#3b536c;--mu-blue:#a7cbff;--mu-soft:#233e60;--mu-ink:#e2ecf8;--mu-sub:#b5c7dc;--mu-green:#7de1c5;--mu-paper:#1b2939;--mu-bg:#111b27;--mu-red:#ff9eaa;--mu-gold:#ffd494}
+body{background:var(--mu-bg)}
+#app{color:var(--mu-ink);font-variant-numeric:tabular-nums}
+#app [hidden]{display:none!important}
+#app .mu-add{font:600 14px "Segoe UI",sans-serif;border:0;border-radius:8px;background:#285dc3;color:white;cursor:pointer;padding:11px 16px;flex-shrink:0}
+#app .mu-add:not([hidden])+.page-badge,#app .add-panel:not(.mu-open){display:none}
+#app .mu-open{cursor:default!important;border:1px solid var(--mu-line);border-radius:11px;padding:15px}
+#app .mu-open h3{cursor:pointer}
+#app .mu-open>div,#app .edit-panel{cursor:default}
+#app .edit-panel{border:1px solid var(--mu-line);background:var(--mu-bg);padding:16px;border-radius:9px}
+#app .form-group label{font-size:13px;font-weight:550;color:var(--mu-sub)}
+#app input[readonly]{background:var(--mu-soft);color:var(--mu-blue);font-weight:650}
+#app .form-actions{gap:9px;flex-wrap:wrap}
+#app .edit-panel .delete-btn{margin-left:auto}
+#app .form-actions button{min-height:37px;border-radius:7px}
+#app .tavi-metrics{gap:12px;margin-bottom:18px}
+#app .tavi-card{min-height:100px;padding:14px 16px;gap:6px;border-radius:10px}
+#app .tavi-card span{font-size:14px;font-weight:600}
+#app .tavi-card small{font-size:12px}
+#app .tavi-card strong{font-size:26px}
+#app .tavi-card.total{background:#1e426c;border-color:#1e426c;justify-content:center}
+#app .tavi-agreement-card .tavi-card{border-radius:10px 10px 0 0}
+#app .agreement-button{margin:0;border-top:none;border-radius:0 0 10px 10px;font-size:13px;text-align:left;padding:8px 14px;color:var(--mu-blue);font-weight:600}
+#app .agreement-button:after{content:'↗';float:right}
+#app .agreement-tooltip{left:0;max-width:min(340px,78vw)}
+#app .tavi-agreement-card:nth-last-child(-n+2) .agreement-tooltip{right:0;left:auto}
+#app .proposal-metric{border-radius:11px;padding:14px 17px;min-height:104px;text-align:left;overflow-wrap:anywhere;min-width:0}
+#app .proposal-metric span{font-size:14px;font-weight:600}
+#app .proposal-metric strong{font-size:24px;line-height:1.35}
+#app .proposal-metric small,#app .proposal-caption{font-size:12px}
+#app button.proposal-metric{cursor:pointer;--tone:var(--mu-blue)}
+#app button.proposal-metric.amber{--tone:var(--mu-gold)}
+#app button.proposal-metric.red{--tone:var(--mu-red)}
+#app button.proposal-metric[class]{background:color-mix(in srgb,var(--tone) 6%,var(--mu-paper));border:1px solid color-mix(in srgb,var(--tone) 27%,var(--mu-paper));color:var(--tone)}
+#app button.proposal-metric :is(span,strong){color:inherit}
+#app button.proposal-metric small{color:var(--mu-sub)}
+#app button.proposal-metric[aria-pressed=true],#app button.proposal-metric:hover{border-color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone)}
+#app button.proposal-metric[aria-pressed=true] span:after{content:' ✓'}
+#app .bulk-bar{background:var(--mu-soft);color:var(--mu-ink);border-color:var(--mu-line)}
+#app .record-item{padding:13px 15px;border:1px solid var(--mu-line);border-radius:10px;margin-bottom:7px}
+#app .record-item:is(.selected,.mu-editing){box-shadow:inset 3px 0 #3975db;background:var(--mu-soft);border-color:#7ba3dc}
+#app .record-date,#app .record-notes,#app .financial-label{font-size:13px;color:var(--mu-sub)}
+#app .record-patient{font-size:15px;font-weight:600}
+#app .record-tags .tag{font-size:12.5px}
+#app .record-tags .mu-id{font-weight:700;color:var(--mu-blue);font-size:13.5px}
+#app .record-financial .tag.amount{font-size:14px;color:var(--mu-ink)}
+#app .record-financial .tag.credit{font-size:16px;color:var(--mu-green)}
+#app .credit-due{font-size:12px;line-height:1.4;margin:0}
+#app .credit-due small{display:block;font-size:12px}
+#app .record-actions{color:var(--mu-sub)}
+#app .record-financial{gap:4px}
+#app .record-top{align-items:center}
+#app .record-cb{margin:0}
+#app .record-notes{margin:0}
+#app .toolbar{margin-bottom:10px}
+#app .stats-row{padding:8px 0 13px}
+#app .stats .stat,#app .stats .stat-value{font-size:13px}
+#app .sort-row{flex-wrap:wrap}
+#app .sort-btn{font-size:12.5px}
+#app .search-inp{min-width:120px}
+#app .pl-result,#app .wh-item{border-radius:10px}
+#app .pl-price-val{font-size:18px}
+#app .pl-ref,#app .wh-name{font-size:16px}
+#app .pl-empty{overflow-wrap:anywhere}
+.mu-count{margin-left:auto;background:#ffe5e5;color:#992636;border-radius:6px;padding:2px 6px;font-size:12px;font-weight:650}
+@media(min-width:851px){
+  html body .sidebar{width:205px;background:#172d49;color:white;padding:22px 12px 16px;overflow-y:auto;border:0}
+  html body .main-shell{margin-left:205px}
+  .sidebar .brand{font-size:21px;padding-left:6px}
+  .sidebar .brand small,.sidebar .sidebar-foot small,.sidebar .nav-label{color:#bbcee6}
+  .sidebar .brand-mark{width:37px;height:37px}
+  .sidebar .cat-tabs{gap:5px}
+  .sidebar .nav-label{margin:24px 10px 10px;font-size:10px}
+  html body .sidebar :is(.cat-tab,.done-dropdown-btn,.sidebar-tools button){color:#e4edfa;font-size:13.5px;padding:11px 10px;gap:5px;border-radius:7px}
+  html body .sidebar :is(.cat-tab.active,.done-dropdown-btn.active){background:#2b4d79;color:white;box-shadow:inset 3px 0 #83b7ff}
+  html body .sidebar :is(.cat-tab,.done-dropdown-btn,.sidebar-tools button):hover{background:#304d70;color:white}
+  .sidebar .cat-tab svg{flex-shrink:0;color:#b9d1ef}
+  .sidebar .sidebar-tools,.sidebar .sidebar-foot{border-color:#39516d}
+  .sidebar .sidebar-tools{padding-top:10px;margin-top:12px;gap:2px}
+  .sidebar .sidebar-foot{color:#d9e7fa;font-size:12px}
+  .sidebar .done-dropdown-menu{width:100%;min-width:0;position:static}
+  .sidebar .done-dropdown{margin-top:5px;border-color:#39516d}
+  .main-shell .topbar{min-height:55px;height:auto;padding:10px 24px}
+  .main-shell #app{max-width:1450px;margin:0 auto;padding:20px 24px}
+  #app .eyebrow{display:none}
+  #app .page-heading{margin-bottom:17px}
+  #app h1{font-size:27px;line-height:1.25}
+  #app .subtitle{font-size:13.5px;margin-top:5px;color:var(--mu-sub)}
+  #app .toolbar{flex-wrap:wrap}
+  #app .toolbar .search-inp{flex:1 1 235px}
+  #app .record-main{align-items:center}
+  #app .tavi-metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
+  #app .agreement-button{border-color:var(--mu-line)}
+}
+@media(min-width:1201px){
+  #app .record-main{grid-template-columns:112px minmax(140px,1fr) minmax(180px,1.3fr) minmax(160px,195px);gap:4px 14px}
+  #app[data-section=tavi] .record-main{grid-template-columns:113px minmax(155px,1fr) minmax(280px,2.4fr)}
+  #app[data-section=tavi] .record-notes{grid-column:2/-1}
+  #app[data-section=boston]:not(.mu-done) .record-main{grid-template-columns:108px minmax(130px,1fr) minmax(145px,1.3fr) minmax(310px,1.6fr)}
+  #app[data-section=boston] .record-financial:has(.credit-due){grid-template-columns:minmax(155px,1fr) 135px;align-items:center;column-gap:12px}
+  #app[data-section=boston] .record-financial .credit-due{grid-column:2;grid-row:1/3;text-align:center;padding:5px}
+}
+@media(min-width:851px) and (max-width:1100px){
+  #app .tavi-card{padding:12px 9px}
+  #app .tavi-card span{overflow-wrap:anywhere;font-size:13px}
+  #app .agreement-button{padding:8px}
+  #app .proposal-metric strong{font-size:20px}
+  #app .form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:850px){
+  .sidebar .cat-tab>span:not(.mu-count){display:none!important}
+  #app .mu-add{padding:10px 11px;font-size:13px}
+  #app .page-heading{align-items:center;gap:8px}
+  #app .page-heading h1{font-size:21px;overflow-wrap:anywhere}
+  #app .tavi-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #app .tavi-card.total{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;min-height:0}
+  #app .tavi-card.total small{display:none}
+  #app .tavi-card{min-height:0;padding:10px;gap:5px}
+  #app .tavi-card strong{font-size:21px}
+  #app .tavi-agreement-card:nth-child(even) .agreement-tooltip{left:0;right:auto}
+  #app .tavi-agreement-card:nth-child(odd) .agreement-tooltip{left:auto;right:0}
+  #app .proposal-metric{padding:10px;min-height:0}
+  #app .proposal-metric strong{font-size:18px}
+  #app .proposal-metric span{font-size:13px}
+  #app .record-item{padding:12px}
+  #app .record-top{align-items:flex-start}
+  #app .record-cb{margin-top:6px}
+  #app .record-financial{display:grid;grid-template-columns:1fr}
+  #app .credit-due small{display:inline;margin-left:6px}
+  #app .record-main{min-width:0}
+  #app .record-actions{max-width:34px}
+  #app .sort-row{gap:4px}
+  #app .sort-btn{padding:7px;font-size:12px}
+}
